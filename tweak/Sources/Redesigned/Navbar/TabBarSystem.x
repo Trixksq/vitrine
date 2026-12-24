@@ -86,8 +86,12 @@ static void rememberStock(NSArray<UITab *> *tabs) {
             objc_setAssociatedObject(tab, &kIdentKey, SGStockTabOnBar(tab.title), OBJC_ASSOCIATION_COPY_NONATOMIC);
             objc_setAssociatedObject(tab, &kTitleKey, tab.title, OBJC_ASSOCIATION_COPY_NONATOMIC);
             objc_setAssociatedObject(tab, &kImageKey, [tab.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            if (@available(iOS 26.1, *))
-                objc_setAssociatedObject(tab, &kSelectedImageKey, [tab.selectedImage imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (@available(iOS 26.1, *)) {
+                UIImage *selectedImage = [tab respondsToSelector:@selector(selectedImage)] ? [tab valueForKey:@"selectedImage"] : nil;
+                if (selectedImage) {
+                    objc_setAssociatedObject(tab, &kSelectedImageKey, [selectedImage imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+            }
         }
         [order addObject:identOf(tab)];
     }
@@ -111,7 +115,11 @@ static void dress(UITab *tab, NSString *name, NSDictionary *entry) {
     // In their colors already: at the side of the screen UIKit gives the open tab no tint.
     UIColor *ink = SGRTabBarInk();
     tab.image = colored(SGRNavbarGlyph(entry, NO), ink ?: UIColor.whiteColor);
-    if (@available(iOS 26.1, *)) tab.selectedImage = colored(SGRNavbarGlyph(entry, YES), ink ?: SGRAccent());
+    if (@available(iOS 26.1, *)) {
+        if ([tab respondsToSelector:@selector(setSelectedImage:)]) {
+            [tab setValue:colored(SGRNavbarGlyph(entry, YES), ink ?: SGRAccent()) forKey:@"selectedImage"];
+        }
+    }
 }
 
 static UITab *ownTab(NSDictionary *entry) {
@@ -192,7 +200,14 @@ void SGRRefreshSystemTabBar(void) {
     putTabs(container, tabs);
     UITab *open = container.selectedTab;
     if (!open || !hasPage(open) || ![tabs containsObject:open]) container.selectedTab = firstPage(tabs);
-    if (@available(iOS 27.0, *)) if (prominent != container.prominentTabIdentifier && ![prominent isEqualToString:container.prominentTabIdentifier]) container.prominentTabIdentifier = prominent;
+    if (@available(iOS 27.0, *)) {
+        if ([container respondsToSelector:@selector(prominentTabIdentifier)] && [container respondsToSelector:@selector(setProminentTabIdentifier:)]) {
+            NSString *current = [container valueForKey:@"prominentTabIdentifier"];
+            if (prominent != current && ![prominent isEqualToString:current]) {
+                [container setValue:prominent forKey:@"prominentTabIdentifier"];
+            }
+        }
+    }
     sg_applying = NO;
     [container.view setNeedsLayout];
 }
@@ -351,7 +366,11 @@ static void colorPlatters(UITabBarController *container) {
     dispatch_once(&once, ^{ SGRMigrateNavbarNames(); });
     adopt(self);
     if (!sg_stockTabs) rememberStock(self.tabs);
-    if (@available(iOS 27.0, *)) if (!sg_stockProminent) sg_stockProminent = self.prominentTabIdentifier;
+    if (@available(iOS 27.0, *)) {
+        if (!sg_stockProminent && [self respondsToSelector:@selector(prominentTabIdentifier)]) {
+            sg_stockProminent = [self valueForKey:@"prominentTabIdentifier"];
+        }
+    }
     __weak SGRNativeTabBarContainer *weakSelf = self;
     SGBarTabOpen = ^BOOL(NSString *ident) {
         SGRNativeTabBarContainer *container = weakSelf;
@@ -371,7 +390,11 @@ static void colorPlatters(UITabBarController *container) {
     SGRInkTabBar(self.tabBar);
     self.tabBar.unselectedItemTintColor = SGRTabBarInk() ?: UIColor.whiteColor;
     NSString *apart = nil;
-    if (@available(iOS 27.0, *)) apart = self.prominentTabIdentifier;
+    if (@available(iOS 27.0, *)) {
+        if ([self respondsToSelector:@selector(prominentTabIdentifier)]) {
+            apart = [self valueForKey:@"prominentTabIdentifier"];
+        }
+    }
     for (UITab *tab in self.tabs) {
         UIView *button = buttonOf(tab);
         if (!button) continue;
